@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -27,6 +28,7 @@ import com.arthur.arcade.firewall.VpnHandler
 import com.arthur.arcade.firewall.VpnHandlerImpl
 import com.arthur.arcade.ui.screens.Home
 import com.arthur.arcade.ui.screens.Onboarding
+import com.arthur.arcade.ui.screens.SplashScreen
 import com.arthur.arcade.ui.theme.ArcadeTheme
 import com.arthur.arcade.ui.theme.Theme
 import com.arthur.arcade.util.IconProvider
@@ -55,7 +57,16 @@ class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
-		installSplashScreen()
+		splashScreen.setOnExitAnimationListener { splashScreenView ->
+			splashScreenView.remove()
+		}
+
+		val splashScreen = installSplashScreen()
+		var isSystemSplashActive = true
+
+		splashScreen.setKeepOnScreenCondition {
+			isSystemSplashActive
+		}
 
 		super.onCreate(savedInstanceState)
 		enableEdgeToEdge()
@@ -82,6 +93,7 @@ class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
 			}
 
 			var preloadedGames by remember { mutableStateOf<List<GameApp>?>(null) }
+			var isSplashFinished by remember { mutableStateOf(false) }
 
 			LaunchedEffect(Unit) {
 				withContext(Dispatchers.IO) {
@@ -89,13 +101,15 @@ class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
 				}
 			}
 
+			LaunchedEffect(Unit) {
+				isSystemSplashActive = false
+			}
+
 			ArcadeTheme(theme) {
 				Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
 
 					var showOnboarding by remember {
-						mutableStateOf(
-							!SettingsRepository.hasSeenOnboarding(context)
-						)
+						mutableStateOf(!SettingsRepository.hasSeenOnboarding(context))
 					}
 
 					if (showOnboarding) {
@@ -108,16 +122,27 @@ class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
 							}
 						)
 					} else {
-						Home(
-							Modifier.padding(innerPadding),
-							theme,
-							onThemeSelected = { newTheme ->
-								theme = newTheme
-								SettingsRepository.saveTheme(context, newTheme)
-							},
-							iconProvider = iconProvider,
-							preloadedGames = preloadedGames
-						)
+						Box(modifier = Modifier.fillMaxSize()) {
+							Home(
+								Modifier.padding(innerPadding),
+								theme,
+								onThemeSelected = { newTheme ->
+									theme = newTheme
+									SettingsRepository.saveTheme(context, newTheme)
+								},
+								iconProvider = iconProvider,
+								preloadedGames = preloadedGames
+							)
+						}
+
+						if (!isSplashFinished) {
+							SplashScreen(
+								isDataReady = preloadedGames != null,
+								onAnimationFinished = {
+									isSplashFinished = true
+								}
+							)
+						}
 					}
 				}
 			}

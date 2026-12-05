@@ -4,7 +4,7 @@
     <style name="Theme.Arcade" parent="android:Theme.Material.Light.NoActionBar" />
     
     <style name="Theme.Arcade.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenBackground">#ffffff</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="postSplashScreenTheme">@style/Theme.Arcade</item>
     </style>
