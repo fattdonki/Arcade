@@ -74,7 +74,9 @@ import com.arthur.arcade.util.isGameVisible
 import com.arthur.arcade.util.resolveCardPosition
 import com.arthur.arcade.util.startVibrating
 import com.arthur.arcade.util.stopVibrating
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.time.Duration.Companion.milliseconds
@@ -99,7 +101,13 @@ fun Home(modifier: Modifier = Modifier, theme: Theme, onThemeSelected: (Theme) -
 
 	var slidePermission: String? by remember { mutableStateOf(null) }
 
-	var games by remember { mutableStateOf(getGames(context, iconProvider)) }
+	var games by remember { mutableStateOf<List<GameApp>>(emptyList()) }
+
+	LaunchedEffect(Unit) {
+		withContext(Dispatchers.IO) {
+			games = getGames(context, iconProvider)
+		}
+	}
 	var spacerIndices by remember { mutableStateOf(SettingsRepository.loadIndices(context)) }
 	var collapsedGroupHeaders by remember(spacerIndices) {
 		mutableStateOf(getInitialCollapsedHeaders(games, spacerIndices ?: emptyList()))
