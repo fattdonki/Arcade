@@ -114,7 +114,7 @@ fun Home(
 	}
 
 	var spacerIndices by remember { mutableStateOf(SettingsRepository.loadIndices(context)) }
-	var collapsedGroupHeaders by remember(spacerIndices) {
+	var collapsedGroupHeaders by remember(spacerIndices, games) {
 		mutableStateOf(getInitialCollapsedHeaders(games, spacerIndices ?: emptyList()))
 	}
 	val isCategorised = remember(spacerIndices) { spacerIndices?.isNotEmpty() ?: false }
@@ -127,7 +127,7 @@ fun Home(
 	var isAnyItemDragging by remember { mutableStateOf(false) }
 	var wasDragging by remember { mutableStateOf(false) }
 	var showDropZoneContent by remember { mutableStateOf(true) }
-	var dropZoneIndex by remember { mutableIntStateOf(games.size) }
+	var dropZoneIndex by remember(games) { mutableIntStateOf(games.size) }
 
 	val visibleGames = remember(games, spacerIndices, collapsedGroupHeaders, showDraggableButton, showDeleteButton) {
 		if (showDraggableButton || showDeleteButton) games
