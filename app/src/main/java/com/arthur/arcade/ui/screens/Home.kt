@@ -82,7 +82,13 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
-fun Home(modifier: Modifier = Modifier, theme: Theme, onThemeSelected: (Theme) -> Unit) {
+fun Home(
+	modifier: Modifier = Modifier,
+	theme: Theme,
+	onThemeSelected: (Theme) -> Unit,
+	iconProvider: IconProvider,
+	preloadedGames: List<GameApp>?
+) {
 	val context = LocalContext.current
 
 	var isEasterEggFound by remember {
@@ -90,24 +96,23 @@ fun Home(modifier: Modifier = Modifier, theme: Theme, onThemeSelected: (Theme) -
 	}
 	var isCharging by remember { mutableStateOf(false) }
 	var fontFamily by remember { mutableStateOf(SettingsRepository.loadFont(context)) }
-	val iconProvider by remember {
-		mutableStateOf(
-			IconProvider(context.packageManager)
-				.apply {
-					setPack(SettingsRepository.loadIconPack(context))
-				}
-		)
-	}
 
 	var slidePermission: String? by remember { mutableStateOf(null) }
 
-	var games by remember { mutableStateOf<List<GameApp>>(emptyList()) }
+	var games by remember(preloadedGames) {
+		mutableStateOf(preloadedGames ?: emptyList())
+	}
 
-	LaunchedEffect(Unit) {
-		withContext(Dispatchers.IO) {
-			games = getGames(context, iconProvider)
+	LaunchedEffect(preloadedGames) {
+		if (preloadedGames == null) {
+			withContext(Dispatchers.IO) {
+				games = getGames(context, iconProvider)
+			}
+		} else {
+			games = preloadedGames
 		}
 	}
+
 	var spacerIndices by remember { mutableStateOf(SettingsRepository.loadIndices(context)) }
 	var collapsedGroupHeaders by remember(spacerIndices) {
 		mutableStateOf(getInitialCollapsedHeaders(games, spacerIndices ?: emptyList()))

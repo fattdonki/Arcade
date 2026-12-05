@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.arthur.arcade.data.GameApp
 import com.arthur.arcade.data.SettingsRepository
 import com.arthur.arcade.firewall.PermissionManager
 import com.arthur.arcade.firewall.ShizukuManager
@@ -27,6 +29,10 @@ import com.arthur.arcade.ui.screens.Home
 import com.arthur.arcade.ui.screens.Onboarding
 import com.arthur.arcade.ui.theme.ArcadeTheme
 import com.arthur.arcade.ui.theme.Theme
+import com.arthur.arcade.util.IconProvider
+import com.arthur.arcade.util.getGames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
@@ -69,6 +75,20 @@ class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
 				mutableStateOf(SettingsRepository.loadTheme(context, system))
 			}
 
+			val iconProvider = remember {
+				IconProvider(context.packageManager).apply {
+					setPack(SettingsRepository.loadIconPack(context))
+				}
+			}
+
+			var preloadedGames by remember { mutableStateOf<List<GameApp>?>(null) }
+
+			LaunchedEffect(Unit) {
+				withContext(Dispatchers.IO) {
+					preloadedGames = getGames(context, iconProvider)
+				}
+			}
+
 			ArcadeTheme(theme) {
 				Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
 
@@ -94,7 +114,9 @@ class MainActivity : ComponentActivity(), VpnHandler by VpnHandlerImpl() {
 							onThemeSelected = { newTheme ->
 								theme = newTheme
 								SettingsRepository.saveTheme(context, newTheme)
-							}
+							},
+							iconProvider = iconProvider,
+							preloadedGames = preloadedGames
 						)
 					}
 				}
