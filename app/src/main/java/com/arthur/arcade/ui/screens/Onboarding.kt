@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,27 +38,41 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.style.ExperimentalFoundationStyleApi
+import androidx.compose.foundation.style.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Adb
-import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.rounded.Adb
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.NotInterested
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -66,17 +81,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.arthur.arcade.MainActivity
 import com.arthur.arcade.R
+import com.arthur.arcade.firewall.PermissionManager
 import com.arthur.arcade.ui.components.REQUEST_CODE
+import com.arthur.arcade.ui.components.RoundedStarShape
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.arthur.arcade.firewall.ShizukuManager
 
 @Composable
 fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -> Unit) {
@@ -86,6 +112,20 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 	})
 	val coroutineScope = rememberCoroutineScope()
 
+	var hasSwipedDemo by remember { mutableStateOf(false) }
+
+	val dndGranted by PermissionManager.dndEnabled.collectAsStateWithLifecycle()
+	val vpnGranted by PermissionManager.vpnGranted.collectAsStateWithLifecycle()
+	val notificationsGranted by PermissionManager.notificationsEnabled.collectAsStateWithLifecycle()
+	val shizukuRunning = ShizukuManager.isShizukuRunning
+
+	val continueEnabled = when (pagerState.currentPage) {
+		0 -> hasSwipedDemo
+		1 -> dndGranted
+		2 -> if (shizuku) shizukuRunning else vpnGranted
+		3 -> notificationsGranted
+		else -> true
+	}
 	fun next() {
 		val nextPage = (pagerState.currentPage + 1)
 		if (nextPage < pagerState.pageCount) {
@@ -97,23 +137,13 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 		}
 	}
 
-	Column(
-		modifier = modifier
-			.fillMaxSize()
-			.padding(16.dp),
-		horizontalAlignment = Alignment.CenterHorizontally
-	) {
-		Text(
-			text = "Welcome",
-			style = MaterialTheme.typography.displayMedium,
-			fontWeight = FontWeight.Black
-		)
-
-		Spacer(modifier = Modifier.height(12.dp))
-		OnboardingPagerIndicator(pagerState)
-
+	Column(Modifier.fillMaxSize()){
 		HorizontalPager(
 			state = pagerState,
+			userScrollEnabled = continueEnabled,
+			modifier = Modifier
+				.fillMaxWidth()
+				.weight(1f)
 		) { pageIndex ->
 
 			when (pageIndex) {
@@ -122,13 +152,22 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 						Column(
 							modifier = modifier
 								.fillMaxSize()
-								.padding(12.dp),
+								.padding(16.dp),
 							horizontalAlignment = Alignment.CenterHorizontally
 						) {
 							Text(
+								text = "Welcome",
+								style = MaterialTheme.typography.displayMedium,
+								fontWeight = FontWeight.Black
+							)
+
+							Spacer(modifier = Modifier.height(12.dp))
+
+							Text(
 								"Arcade lets you choose what happens when you launch a game, like turning on DND, " +
 										"and blocking a game's internet access. To configure this for each game, access its " +
-										"settings by sliding the game card to the right. Try it here:"
+										"settings by sliding the game card to the right. Try it here:",
+								textAlign = TextAlign.Center
 							)
 
 							Spacer(modifier = Modifier.height(24.dp))
@@ -136,7 +175,6 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 
 							val posThreshold = 0.5f
 							val velThreshold = 1500f
-							var swipeSuccessful by remember { mutableStateOf(false) }
 
 							val rotation = remember { Animatable(0f) }
 							var rowWidthPx by remember { mutableFloatStateOf(1f) }
@@ -146,7 +184,6 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 							val fraction = (offsetAnim.value / rowWidthPx).coerceIn(0f, 1f)
 							val density = LocalDensity.current.density
 							val cornerDp = (rowWidthPx / 2f / density).coerceAtMost(75f)
-
 
 							LaunchedEffect(offsetAnim.value > 0f) {
 								if (offsetAnim.value > 0f) {
@@ -198,7 +235,7 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 														)
 													)
 
-													swipeSuccessful = true
+													hasSwipedDemo = true
 
 													offsetAnim.animateTo(
 														0f,
@@ -280,22 +317,6 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 								}
 							}
 						}
-
-						FloatingActionButton(
-							onClick = {
-								next()
-							},
-							modifier = Modifier
-								.align(Alignment.BottomEnd)
-								.navigationBarsPadding()
-								.padding(32.dp)
-						) {
-							Icon(
-								imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-								contentDescription = "Next",
-								tint = MaterialTheme.colorScheme.onPrimaryContainer
-							)
-						}
 					}
 				}
 				1 -> {
@@ -305,21 +326,35 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 							.padding(16.dp),
 						horizontalAlignment = Alignment.CenterHorizontally
 					) {
-						Icon(
-							imageVector = Icons.Default.DoNotDisturbOn,
-							contentDescription = "DND",
-							modifier = Modifier.size(48.dp)
+						Text(
+							text = "Do Not Disturb",
+							style = MaterialTheme.typography.displayMedium,
+							fontWeight = FontWeight.Black
 						)
-						Spacer(modifier = Modifier.height(24.dp))
+
+						Spacer(modifier = Modifier.height(12.dp))
+
 						Text(
 							"For Arcade to automatically enable Do Not Disturb, " +
 									"you need to grant permission to access notification " +
-									"settings."
+									"settings.",
+							textAlign = TextAlign.Center
 						)
+
+						Spacer(modifier = Modifier.height(64.dp))
+
+						PermissionIconCollage(listOf(
+							Icons.Rounded.DoNotDisturbOn,
+							Icons.Rounded.NotificationsOff,
+							Icons.Rounded.SportsEsports,
+							Icons.Rounded.Bedtime,
+							Icons.Rounded.PlayArrow
+						))
 
 						Spacer(modifier = Modifier.weight(1f))
 
-						ConnectedPermissionButtonGroup(
+						PermissionButtonGroup(
+							granted = PermissionManager.dndEnabled.collectAsState().value,
 							onGrantClick = {
 								val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
 								if (context is MainActivity) {
@@ -329,7 +364,8 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 							},
 							onDismissClick = {
 								next()
-							}
+							},
+							"Grant DND access"
 						)
 					}
 				}
@@ -341,26 +377,43 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 								.padding(16.dp),
 							horizontalAlignment = Alignment.CenterHorizontally
 						) {
-							Icon(
-								imageVector = Icons.Default.Adb,
-								contentDescription = "Shizuku",
-								modifier = Modifier.size(48.dp)
+
+							Text(
+								text = "Shizuku",
+								style = MaterialTheme.typography.displayMedium,
+								fontWeight = FontWeight.Black
 							)
-							Spacer(modifier = Modifier.height(24.dp))
-							Text("Arcade supports a Shizuku powered firewall for the best performance.")
+
+							Spacer(modifier = Modifier.height(12.dp))
+
+							Text(
+								"Arcade supports a Shizuku powered firewall for the best performance.",
+								textAlign = TextAlign.Center
+							)
+
+							Spacer(modifier = Modifier.height(64.dp))
+
+							PermissionIconCollage(listOf(
+								Icons.Rounded.Adb,
+								Icons.Rounded.WifiOff,
+								Icons.Rounded.Terminal,
+								Icons.Rounded.Gamepad,
+								Icons.Rounded.Shield
+							))
 
 							Spacer(modifier = Modifier.weight(1f))
 
-							ConnectedPermissionButtonGroup(
+							PermissionButtonGroup(
+								granted = ShizukuManager.isShizukuRunning,
 								onGrantClick = {
 									if (context is MainActivity) {
 										Shizuku.requestPermission(REQUEST_CODE)
 									}
-									next()
 								},
 								onDismissClick = {
 									next()
-								}
+								},
+								"Enable Shizuku"
 							)
 						}
 					} else {
@@ -370,23 +423,38 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 								.padding(16.dp),
 							horizontalAlignment = Alignment.CenterHorizontally
 						) {
-							Icon(
-								imageVector = Icons.Default.VpnKey,
-								contentDescription = "VPN",
-								modifier = Modifier.size(48.dp)
+
+							Text(
+								text = "VPN",
+								style = MaterialTheme.typography.displayMedium,
+								fontWeight = FontWeight.Black
 							)
-							Spacer(modifier = Modifier.height(24.dp))
+
+							Spacer(modifier = Modifier.height(12.dp))
+
 							Text(
 								"For Arcade to block internet access per game, you need to " +
 									"grant it VPN permission. However, if you want to have " +
 									"minimal overhead it is recommended that you use Shizuku " +
 									"instead. You can always come back and set it up later in " +
-									"Settings."
+									"Settings.",
+								textAlign = TextAlign.Center
 							)
+
+							Spacer(modifier = Modifier.height(64.dp))
+
+							PermissionIconCollage(listOf(
+								Icons.Rounded.VpnKey,
+								Icons.Rounded.WifiOff,
+								Icons.Rounded.NotInterested,
+								Icons.Rounded.Gamepad,
+								Icons.Rounded.Shield
+							))
 
 							Spacer(modifier = Modifier.weight(1f))
 
-							ConnectedPermissionButtonGroup(
+							PermissionButtonGroup(
+								granted = PermissionManager.vpnGranted.collectAsState().value,
 								onGrantClick = {
 									if (context is MainActivity) {
 										val intent = VpnService.prepare(context)
@@ -398,7 +466,8 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 								},
 								onDismissClick = {
 									next()
-								}
+								},
+								"Enable VPN"
 							)
 						}
 					}
@@ -410,20 +479,34 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 							.padding(16.dp),
 						horizontalAlignment = Alignment.CenterHorizontally
 					) {
-						Icon(
-							imageVector = Icons.Default.Notifications,
-							contentDescription = "Notification",
-							modifier = Modifier.size(48.dp)
+						Text(
+							text = "Notifications",
+							style = MaterialTheme.typography.displayMedium,
+							fontWeight = FontWeight.Black
 						)
-						Spacer(modifier = Modifier.height(24.dp))
+
+						Spacer(modifier = Modifier.height(12.dp))
+
 						Text(
 							"Arcade uses notifications to allow you to manually turn off the " +
-									"Arcade VPN."
+									"Arcade VPN.",
+							textAlign = TextAlign.Center
 						)
+
+						Spacer(modifier = Modifier.height(64.dp))
+
+						PermissionIconCollage(listOf(
+							Icons.Rounded.Notifications,
+							Icons.Rounded.VpnKey,
+							Icons.Rounded.PlayArrow,
+							Icons.Rounded.NotificationsActive,
+							Icons.Rounded.Pause
+						))
 
 						Spacer(modifier = Modifier.weight(1f))
 
-						ConnectedPermissionButtonGroup(
+						PermissionButtonGroup(
+							granted = PermissionManager.notificationsEnabled.collectAsState().value,
 							onGrantClick = {
 								if (context is MainActivity) {
 									context.notificationPermissionLauncher
@@ -433,12 +516,48 @@ fun Onboarding(context: Context, modifier: Modifier = Modifier, onContinue: () -
 							},
 							onDismissClick = {
 								next()
-							}
+							},
+							"Enable Notifications"
 						)
 					}
 				}
 			}
 		}
+		Row(
+			horizontalArrangement = Arrangement.SpaceBetween,
+			verticalAlignment = Alignment.CenterVertically,
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(start = 32.dp)
+		){
+			OnboardingPagerIndicator(pagerState)
+			FloatingActionButton(
+				onClick = {
+					if (continueEnabled) {
+						next()
+					}
+				},
+				containerColor = if (continueEnabled) {
+					MaterialTheme.colorScheme.primaryContainer
+				} else {
+					MaterialTheme.colorScheme.surfaceContainerHigh
+				},
+				contentColor = if (continueEnabled) {
+					MaterialTheme.colorScheme.onPrimaryContainer
+				} else {
+					MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+				},
+				modifier = Modifier
+					.navigationBarsPadding()
+					.padding(32.dp)
+			) {
+				Icon(
+					imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+					contentDescription = "Next",
+				)
+			}
+		}
+
 	}
 }
 
@@ -474,33 +593,118 @@ fun OnboardingPagerIndicator(
 }
 
 @Composable
-fun ConnectedPermissionButtonGroup(
+fun PermissionButtonGroup(
+	granted: Boolean,
 	onGrantClick: () -> Unit,
 	onDismissClick: () -> Unit,
+	grantText: String
 ) {
-	Row(
-		modifier = Modifier
-			.fillMaxWidth(),
-		horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+	Column(
+		horizontalAlignment = Alignment.CenterHorizontally
+	){
+		if (!granted) {
+			TextButton(
+				onClick = onDismissClick,
+			) {
+				Text("Skip for now", style = MaterialTheme.typography.titleMedium)
+			}
+
+			Button(
+				onClick = onGrantClick,
+			) {
+				Text(grantText, style = MaterialTheme.typography.titleMedium)
+			}
+		} else {
+			Button(
+				enabled = false,
+				onClick = {}
+			) {
+				Row {
+					Icon(
+						imageVector = Icons.Default.Done,
+						contentDescription = "Done"
+					)
+					Text("Permission Granted", style = MaterialTheme.typography.titleMedium)
+				}
+			}
+		}
+	}
+}
+
+// Thanks to PixelPlayerOSS for this code
+data class IconConfig(
+	val size: Dp,
+	val color: Color,
+	val align: Alignment,
+	val rot: Float,
+	val shape: Shape,
+	val offsetX: Dp,
+	val offsetY: Dp
+)
+
+@OptIn(ExperimentalFoundationStyleApi::class)
+@Composable
+fun PermissionIconCollage(
+	icons: List<ImageVector>,
+	modifier: Modifier = Modifier,
+	height: Dp = 200.dp,
+	padding: Dp = 0.dp,
+) {
+	val iconsToShow = remember(icons) {
+		(icons.take(5) + List(5 - icons.size.coerceAtMost(5)) { null })
+	}
+
+	BoxWithConstraints(
+		modifier = modifier
+			.fillMaxWidth()
+			.height(height)
+			.padding(padding)
 	) {
-		FilledTonalButton(
-			onClick = onDismissClick,
-			modifier = Modifier
-				.weight(1f)
-				.height(100.dp),
-			shape = ButtonGroupDefaults.connectedLeadingButtonShape
-		) {
-			Text("No thanks", style = MaterialTheme.typography.titleMedium)
+		val boxMaxHeight = maxHeight
+		val iconNrColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+		val iconNrSdColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+		val iconHighlightColor = MaterialTheme.colorScheme.primary
+		val iconTrdColor = MaterialTheme.colorScheme.tertiary
+		val iconSndColor = MaterialTheme.colorScheme.secondary
+
+		val iconConfigs by produceState(initialValue = emptyList(), iconsToShow, boxMaxHeight) {
+			value = withContext(Dispatchers.Default) {
+				val min = minOf(200.dp, height)
+				listOf(
+					IconConfig(size = min * 0.8f, color = iconSndColor, align = Alignment.Center, rot = -15f, shape = RoundedCornerShape(20.dp), offsetX = 0.dp, offsetY = 0.dp),
+					IconConfig(size = min * 0.4f, color = iconNrColor, align = Alignment.TopStart, rot = 15f, shape = CircleShape, offsetX = (300.dp * 0.05f), offsetY = (boxMaxHeight * 0.05f)),
+					IconConfig(size = min * 0.4f, color = iconHighlightColor, align = Alignment.BottomEnd, rot = 5f, shape = CircleShape, offsetX = -(300.dp * 0.05f), offsetY = -(boxMaxHeight * 0.05f)),
+					IconConfig(size = min * 0.5f, color = iconNrSdColor, align = Alignment.TopEnd, rot = -20f, shape = RoundedCornerShape(20.dp), offsetX = -(300.dp * 0.1f), offsetY = (boxMaxHeight * 0.1f)),
+					IconConfig(size = min * 0.35f, color = iconTrdColor, align = Alignment.BottomStart, rot = 10f, shape = RoundedStarShape(
+						sides = 8,
+						curve = 0.1
+					), offsetX = (300.dp * 0.1f), offsetY = -(boxMaxHeight * 0.1f))
+				)
+			}
 		}
 
-		Button(
-			onClick = onGrantClick,
-			modifier = Modifier
-				.weight(1f)
-				.height(100.dp),
-			shape = ButtonGroupDefaults.connectedTrailingButtonShape
-		) {
-			Text("Grant", style = MaterialTheme.typography.titleMedium)
+		if (iconConfigs.isNotEmpty()) {
+			iconsToShow.forEachIndexed { index, iconVector ->
+				if (iconVector != null) {
+					val config = iconConfigs[index]
+					Icon(
+						imageVector = iconVector,
+						contentDescription = null,
+						tint = config.color,
+						modifier = Modifier
+							.size(config.size)
+							.align(config.align)
+							.offset(config.offsetX, config.offsetY)
+							.graphicsLayer { rotationZ = config.rot }
+							.background(
+								color = MaterialTheme.colorScheme.surfaceContainerHigh,
+								shape = config.shape
+							)
+							.clip(config.shape)
+							.padding(16.dp)
+					)
+				}
+			}
 		}
 	}
 }
