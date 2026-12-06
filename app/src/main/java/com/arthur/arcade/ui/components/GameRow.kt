@@ -2,15 +2,23 @@ package com.arthur.arcade.ui.components
 
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +28,8 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,12 +52,20 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Upgrade
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,9 +77,10 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -70,6 +89,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,7 +111,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -128,6 +147,7 @@ fun GameRow(
 	enabled: Boolean,
 	onSlideStarted: () -> Unit,
 	onSlideStopped: () -> Unit,
+	onRemove: () -> Unit
 ) {
 	val context = LocalContext.current
 	val posThreshold = 0.5f
@@ -156,7 +176,6 @@ fun GameRow(
 	val shizukuState by PermissionManager.shizukuState.collectAsStateWithLifecycle()
 	val firewallAvailable =
 		(notificationsAllowed && vpnAllowed) || shizukuState == ShizukuState.Ready
-	val showUpgradeToShizuku = vpnAllowed && shizukuState == ShizukuState.NeedsPermission
 	val dndAvailable by PermissionManager.dndEnabled.collectAsStateWithLifecycle()
 	val checkPermissions = remember { mutableStateListOf<Permissions>() }
 
@@ -321,23 +340,227 @@ fun GameRow(
 				Spacer(modifier = Modifier.height(8.dp))
 
 				if (!isSearch) {
-					if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
-						val size = ShortcutManagerCompat.getIconMaxWidth(context)
-						val bitmap = IconProvider(context.packageManager)
-							.iconFor(game.packageName)
-							.toBitmap(size, size)
-
-						Row(
-							horizontalArrangement = Arrangement.SpaceBetween,
-							verticalAlignment = Alignment.CenterVertically,
-							modifier = Modifier.fillMaxWidth()
+					FlowRow(
+						horizontalArrangement = Arrangement.spacedBy(4.dp),
+						verticalArrangement = Arrangement.spacedBy(8.dp),
+						modifier = Modifier.fillMaxWidth()
+					) {
+						Button(
+							onClick = {
+								if (firewallAvailable) {
+									profile = profile.copy(blockInternet = !profile.blockInternet)
+									game.profile = profile
+									SettingsRepository.saveProfile(
+										context,
+										game.packageName,
+										profile
+									)
+									if (ShizukuManager.isShizukuRunning) {
+										if (profile.blockInternet) ShizukuManager.block(game.packageName)
+										else ShizukuManager.unblock(game.packageName)
+									}
+								} else {
+									if (shizukuState == ShizukuState.NotRunning) {
+										checkPermissions.addAll(
+											listOf(
+												Permissions.VPN,
+												Permissions.Notifications
+											)
+										)
+									} else {
+										checkPermissions.add(Permissions.Shizuku)
+									}
+								}
+							},
+							colors = ButtonDefaults.buttonColors(
+								containerColor = if (firewallAvailable) {
+									MaterialTheme.colorScheme.primaryContainer
+								} else {
+									MaterialTheme.colorScheme.surfaceContainerHigh
+								},
+								contentColor = if (firewallAvailable) {
+									MaterialTheme.colorScheme.onPrimaryContainer
+								} else {
+									MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+								}
+							),
+							contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+							modifier = Modifier.weight(1f)
 						) {
-							Text(
-								"Add shortcut to homescreen",
-								style = MaterialTheme.typography.titleMedium,
-								fontWeight = FontWeight.SemiBold,
-							)
-							IconButton(
+							Row(
+								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(8.dp),
+							) {
+								if (profile.blockInternet) {
+									Icon(
+										imageVector = Icons.Rounded.WifiOff,
+										contentDescription = "Wifi"
+									)
+									Text("Enable Internet")
+								} else {
+									Icon(
+										imageVector = Icons.Rounded.Wifi,
+										contentDescription = "Wifi Off"
+									)
+									Text("Block Internet")
+								}
+							}
+						}
+
+
+						Button(
+							onClick = {
+								showSheet = false
+								onRemove()
+							},
+							colors = ButtonDefaults.buttonColors(
+								containerColor = MaterialTheme.colorScheme.errorContainer,
+								contentColor = MaterialTheme.colorScheme.onErrorContainer
+							),
+							contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+							modifier = Modifier.weight(1f)
+						) {
+							Row(
+								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(8.dp)
+							) {
+								Icon(
+									imageVector = Icons.Rounded.Delete,
+									contentDescription = "Remove"
+								)
+								Text("Remove", maxLines = 1)
+							}
+						}
+
+						Box {
+							Column(
+								modifier = Modifier
+									.clip(RoundedCornerShape(20.dp))
+									.background(
+										if (dndAvailable) {
+											MaterialTheme.colorScheme.tertiaryContainer
+										} else {
+											MaterialTheme.colorScheme.surfaceContainerHigh
+										}
+									)
+									.padding(10.dp)
+							) {
+								Text(
+									"Do Not Disturb",
+									style = MaterialTheme.typography.titleMedium,
+									color = if (dndAvailable) {
+										MaterialTheme.colorScheme.onTertiaryContainer
+									} else {
+										MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) // M3 Muted Title
+									},
+									modifier = Modifier
+										.padding(start = 5.dp)
+								)
+								SingleChoiceSegmentedButtonRow(
+									space = 4.dp,
+									modifier = Modifier.fillMaxWidth()
+								) {
+									val options = listOf(
+										Icons.Default.Remove to "Don't change",
+										Icons.Rounded.NotificationsOff to "Do Not Disturb",
+										Icons.Default.NotificationsActive to "Allow Notifications"
+									)
+
+									var selected by remember {
+										mutableIntStateOf(
+											when (profile.doNotDisturbOn) {
+												null -> 0
+												true -> 1
+												false -> 2
+											}
+										)
+									}
+
+									options.forEachIndexed { index, (vector, label) ->
+										val isSelected = selected == index
+
+										val animatedWeight by animateFloatAsState(
+											targetValue = if (isSelected) 2.5f else 1f,
+											animationSpec = spring(
+												dampingRatio = Spring.DampingRatioLowBouncy,
+												stiffness = Spring.StiffnessMediumLow
+											),
+											label = "segmentWeight"
+										)
+
+										SegmentedButton(
+											enabled = dndAvailable,
+											selected = isSelected,
+											onClick = {
+												selected = index
+												val policy = when (selected) {
+													0 -> null
+													1 -> true
+													2 -> false
+													else -> null
+												}
+												profile = game.profile.copy(doNotDisturbOn = policy)
+												game.profile = profile
+												SettingsRepository.saveProfile(
+													context,
+													game.packageName,
+													profile
+												)
+											},
+											modifier = Modifier.weight(animatedWeight),
+											border = BorderStroke(0.dp, Color.Transparent),
+											shape = RoundedCornerShape(50),
+											icon = {},
+											colors = SegmentedButtonDefaults.colors(
+												activeContainerColor = MaterialTheme.colorScheme.onTertiaryContainer,
+												activeContentColor = MaterialTheme.colorScheme.tertiaryContainer,
+												inactiveContainerColor = Color.Transparent,
+												inactiveContentColor = MaterialTheme.colorScheme.onTertiaryContainer
+											),
+											label = {
+												Row(verticalAlignment = Alignment.CenterVertically) {
+													Icon(vector, contentDescription = label)
+													AnimatedVisibility(
+														visible = isSelected,
+														enter = fadeIn(tween(200)),
+														exit = fadeOut(tween(150))
+													) {
+														Row(verticalAlignment = Alignment.CenterVertically) {
+															Spacer(modifier = Modifier.width(8.dp))
+															Text(
+																text = label,
+																maxLines = 1,
+																softWrap = false,
+																style = MaterialTheme.typography.labelMedium
+															)
+														}
+													}
+												}
+											}
+										)
+									}
+								}
+							}
+							if (!dndAvailable) {
+								Box(
+									modifier = Modifier
+										.matchParentSize()
+										.clip(RoundedCornerShape(20.dp))
+										.clickable {
+											checkPermissions.add(Permissions.DND)
+										}
+								)
+							}
+
+						}
+
+						if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+							val size = ShortcutManagerCompat.getIconMaxWidth(context)
+							val bitmap = IconProvider(context.packageManager)
+								.iconFor(game.packageName)
+								.toBitmap(size, size)
+
+							Button(
 								onClick = {
 									val pinShortcutInfo = ShortcutInfoCompat
 										.Builder(context, game.packageName)
@@ -359,155 +582,55 @@ fun GameRow(
 										pinShortcutInfo,
 										null
 									)
-								}
+								},
+								contentPadding = PaddingValues(
+									horizontal = 16.dp,
+									vertical = 16.dp
+								),
+								modifier = Modifier.weight(1.5f),
+								colors = ButtonDefaults.buttonColors(
+									containerColor = MaterialTheme.colorScheme.secondary,
+									contentColor = MaterialTheme.colorScheme.onSecondary
+								),
 							) {
-								Icon(
-									imageVector = Icons.AutoMirrored.Filled.AddToHomeScreen,
-									contentDescription = "Add to home screen"
-								)
-							}
-						}
-					}
-					Spacer(modifier = Modifier.height(8.dp))
-
-					Box {
-						val options = listOf(
-							null to "Don't change",
-							true to "Always turn on",
-							false to "Always turn off"
-						)
-						Column(Modifier.fillMaxWidth()) {
-
-							Text(
-								text = "Do Not Disturb",
-								style = MaterialTheme.typography.titleMedium,
-								fontWeight = FontWeight.SemiBold,
-								color = if (!dndAvailable) {
-									MaterialTheme.colorScheme.onSurfaceVariant
-								} else {
-									MaterialTheme.colorScheme.onSurface
-								}
-							)
-
-							Spacer(modifier = Modifier.height(4.dp))
-							options.forEach { (optionValue, optionLabel) ->
-								val onSelectOption = {
-									profile = game.profile.copy(doNotDisturbOn = optionValue)
-									game.profile = profile
-									SettingsRepository.saveProfile(
-										context,
-										game.packageName,
-										profile
-									)
-								}
-
 								Row(
-									modifier = Modifier
-										.fillMaxWidth()
-										.clickable(onClick = onSelectOption)
-										.padding(vertical = 4.dp),
-									verticalAlignment = Alignment.CenterVertically
+									verticalAlignment = Alignment.CenterVertically,
+									horizontalArrangement = Arrangement.spacedBy(8.dp),
 								) {
-									RadioButton(
-										selected = profile.doNotDisturbOn == optionValue,
-										onClick = onSelectOption,
-										enabled = dndAvailable
+									Icon(
+										imageVector = Icons.AutoMirrored.Rounded.AddToHomeScreen,
+										contentDescription = "Add to homescreen",
 									)
-									Spacer(modifier = Modifier.width(8.dp))
-									Text(
-										text = optionLabel,
-										style = MaterialTheme.typography.bodyMedium,
-										color = if (!dndAvailable) {
-											MaterialTheme.colorScheme.onSurfaceVariant
-										} else {
-											MaterialTheme.colorScheme.onSurface
-										}
-									)
+									Text("Add to homescreen", maxLines = 1)
 								}
-
 							}
 						}
-						if (!dndAvailable) {
-							Box(
-								modifier = Modifier
-									.matchParentSize()
-									.clickable(
-										onClick = { checkPermissions.add(Permissions.DND) }
-									)
-							)
-						}
-					}
-					Box {
-						Row(
-							modifier = Modifier
-								.fillMaxWidth(),
-							verticalAlignment = Alignment.CenterVertically,
-							horizontalArrangement = Arrangement.SpaceBetween
+
+						Button(
+							onClick = {
+								val intent =
+									Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+										data = Uri.fromParts("package", game.packageName, null)
+									}
+								context.startActivity(intent)
+							},
+							colors = ButtonDefaults.buttonColors(
+								containerColor = MaterialTheme.colorScheme.secondary,
+								contentColor = MaterialTheme.colorScheme.onSecondary
+							),
+							contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+							modifier = Modifier.weight(1f)
 						) {
 							Row(
 								verticalAlignment = Alignment.CenterVertically,
+								horizontalArrangement = Arrangement.spacedBy(8.dp),
 							) {
-								Text(
-									"Block Internet",
-									style = MaterialTheme.typography.titleMedium,
-									fontWeight = FontWeight.SemiBold,
-									color = if (!firewallAvailable) {
-										MaterialTheme.colorScheme.onSurfaceVariant
-									} else {
-										MaterialTheme.colorScheme.onSurface
-									}
+								Icon(
+									imageVector = Icons.Default.Info,
+									contentDescription = "App info"
 								)
-								if (showUpgradeToShizuku) {
-									IconButton(
-										onClick = {
-											checkPermissions.add(Permissions.UpgradeToShizuku)
-										}
-									) {
-										Icon(
-											imageVector = Icons.Default.Upgrade,
-											contentDescription = "Upgrade"
-										)
-									}
-								}
-
+								Text("App info")
 							}
-							Switch(
-								enabled = firewallAvailable,
-								checked = profile.blockInternet,
-								onCheckedChange = {
-									profile = profile.copy(blockInternet = it)
-									game.profile = profile
-									SettingsRepository.saveProfile(
-										context,
-										game.packageName,
-										profile
-									)
-									if (ShizukuManager.isShizukuRunning) {
-										if (it) ShizukuManager.block(game.packageName)
-										else ShizukuManager.unblock(game.packageName)
-									}
-								}
-							)
-						}
-						if (!firewallAvailable) {
-							Box(
-								modifier = Modifier
-									.matchParentSize()
-									.clickable(
-										onClick = {
-											if (shizukuState == ShizukuState.NotRunning) {
-												checkPermissions.addAll(
-													listOf(
-														Permissions.VPN,
-														Permissions.Notifications
-													)
-												)
-											} else {
-												checkPermissions.add(Permissions.Shizuku)
-											}
-										}
-									)
-							)
 						}
 					}
 					Spacer(Modifier.height(8.dp))
@@ -542,7 +665,7 @@ fun GameRow(
 					val filteredIcons = remember(iconNames, textFieldState.text) {
 						if (textFieldState.text.isBlank()) iconNames
 						else iconNames.filter {
-							it.contains( textFieldState.text, ignoreCase = true )
+							it.contains(textFieldState.text, ignoreCase = true)
 						}
 					}
 
@@ -562,7 +685,7 @@ fun GameRow(
 
 					if (selectedPack == null) {
 						Text("Choose an icon pack above")
-					} else if (!isLoading){
+					} else if (!isLoading) {
 						LazyVerticalGrid(
 							columns = GridCells.Adaptive(72.dp),
 							modifier = Modifier

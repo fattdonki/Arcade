@@ -376,6 +376,20 @@ fun Home(
 
 										onSlideStopped = {
 											slidePermission = null
+										},
+
+										onRemove = {
+											SettingsRepository.removeGame(
+												context,
+												gameOrNull.packageName
+											)
+											games = getGames(context, iconProvider)
+											spacerIndices = (spacerIndices ?: emptyList())
+												.map {
+													if (it >= rawGameIndex) it - 1
+													else it
+												}
+												.distinct().filter { it in 0 until games.lastIndex }.sorted()
 										}
 									)
 
