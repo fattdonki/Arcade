@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -178,6 +179,24 @@ fun GameRow(
 		(notificationsAllowed && vpnAllowed) || shizukuState == ShizukuState.Ready
 	val dndAvailable by PermissionManager.dndEnabled.collectAsStateWithLifecycle()
 	val checkPermissions = remember { mutableStateListOf<Permissions>() }
+
+	val animatedTopCr by animateDpAsState(
+		targetValue = position.topCr,
+		animationSpec = spring(
+			dampingRatio = Spring.DampingRatioNoBouncy,
+			stiffness = Spring.StiffnessMediumLow
+		),
+		label = "topCornerRadius"
+	)
+
+	val animatedBottomCr by animateDpAsState(
+		targetValue = position.bottomCr,
+		animationSpec = spring(
+			dampingRatio = Spring.DampingRatioNoBouncy,
+			stiffness = Spring.StiffnessMediumLow
+		),
+		label = "bottomCornerRadius"
+	)
 
 	LaunchedEffect(offsetAnim.value > 0f) {
 		if (offsetAnim.value > 0f) {
@@ -843,8 +862,8 @@ fun GameRow(
 					}
 				),
 			shape = RoundedCornerShape(
-				topStart = position.topCr, topEnd = position.topCr,
-				bottomStart = position.bottomCr, bottomEnd = position.bottomCr
+				topStart = animatedTopCr, topEnd = animatedTopCr,
+				bottomStart = animatedBottomCr, bottomEnd = animatedBottomCr
 			),
 			colors = CardDefaults.cardColors(
 				containerColor = MaterialTheme.colorScheme.secondaryContainer,
