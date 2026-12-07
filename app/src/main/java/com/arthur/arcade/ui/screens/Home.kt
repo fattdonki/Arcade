@@ -2,6 +2,8 @@ package com.arthur.arcade.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +79,7 @@ import com.arthur.arcade.util.startVibrating
 import com.arthur.arcade.util.stopVibrating
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -90,6 +94,7 @@ fun Home(
 	preloadedGames: List<GameApp>?
 ) {
 	val context = LocalContext.current
+	val scope = rememberCoroutineScope()
 
 	var isEasterEggFound by remember {
 		mutableStateOf(SettingsRepository.hasFoundEasterEgg(context))
@@ -129,14 +134,26 @@ fun Home(
 	var showDropZoneContent by remember { mutableStateOf(true) }
 	var dropZoneIndex by remember(games) { mutableIntStateOf(games.size) }
 
-	val visibleGames = remember(games, spacerIndices, collapsedGroupHeaders, showDraggableButton, showDeleteButton) {
+	val visibleGames = remember(
+		games,
+		spacerIndices,
+		collapsedGroupHeaders,
+		showDraggableButton,
+		showDeleteButton
+	) {
 		if (showDraggableButton || showDeleteButton) games
 		else games.filterIndexed { index, _ ->
 			isGameVisible(index, games, spacerIndices ?: emptyList(), collapsedGroupHeaders)
 		}
 	}
 
-	val renderList: List<GameApp?> = remember(games, dropZoneIndex, showDraggableButton, collapsedGroupHeaders, showDeleteButton) {
+	val renderList: List<GameApp?> = remember(
+		games,
+		dropZoneIndex,
+		showDraggableButton,
+		collapsedGroupHeaders,
+		showDeleteButton
+	) {
 		if (!showDraggableButton) visibleGames
 		else visibleGames.toMutableList<GameApp?>()
 			.apply { add(dropZoneIndex.coerceIn(0, size), null) }
@@ -246,18 +263,26 @@ fun Home(
 							reorderableLazyListState,
 							key = gameOrNull?.packageName ?: "BOTTOM_BOX"
 						) { isDragging ->
-							Column(modifier = Modifier.animateItem()) {
+							Column {
 								if (gameOrNull == null) {
+									val dropZoneHeight by animateDpAsState(
+										targetValue = if (showDropZoneContent) 80.dp else 0.dp,
+										animationSpec = tween(200, easing = FastOutSlowInEasing),
+										label = "dropZoneHeight"
+									)
+
 									Spacer(Modifier.height(4.dp))
+
+
 									AnimatedVisibility(
 										visible = showDropZoneContent,
-										enter = fadeIn(tween(200)),
-										exit = fadeOut(tween(150))
+										enter = fadeIn(tween(150)),
+										exit = fadeOut(tween(100))
 									) {
 										Box(
 											modifier = Modifier
 												.fillMaxWidth()
-												.height(80.dp)
+												.height(dropZoneHeight)
 												.clip(RoundedCornerShape(24.dp))
 												.background(MaterialTheme.colorScheme.tertiaryContainer)
 												.padding(horizontal = 24.dp, vertical = 12.dp),
@@ -282,15 +307,21 @@ fun Home(
 												)
 											}
 										}
-
 									}
 								} else {
 									val rawGameIndex = games.indexOf(gameOrNull)
-									val isGroupHeader = rawGameIndex == 0 || (spacerIndices?.contains(rawGameIndex - 1) == true)
-									val isGroupExpanded = !collapsedGroupHeaders.contains(gameOrNull.packageName)
-									val groupEndIndex = getGroupEndIndex(rawGameIndex, games.size, spacerIndices ?: emptyList())
+									val isGroupHeader =
+										rawGameIndex == 0 || (spacerIndices?.contains(rawGameIndex - 1) == true)
+									val isGroupExpanded =
+										!collapsedGroupHeaders.contains(gameOrNull.packageName)
+									val groupEndIndex = getGroupEndIndex(
+										rawGameIndex,
+										games.size,
+										spacerIndices ?: emptyList()
+									)
 
-									val isCollapsibleGroup = isGroupHeader && (groupEndIndex > rawGameIndex)
+									val isCollapsibleGroup =
+										isGroupHeader && (groupEndIndex > rawGameIndex)
 
 									GameRow(
 										game = gameOrNull,
@@ -315,6 +346,7 @@ fun Home(
 														)
 													}
 												}
+
 												showDeleteButton -> {
 													IconButton(
 														onClick = {
@@ -323,12 +355,15 @@ fun Home(
 																gameOrNull.packageName
 															)
 															games = getGames(context, iconProvider)
-															spacerIndices = (spacerIndices ?: emptyList())
-																.map {
-																	if (it >= rawGameIndex) it - 1
-																	else it
-																}
-																.distinct().filter { it in 0 until games.lastIndex }.sorted()
+															spacerIndices =
+																(spacerIndices ?: emptyList())
+																	.map {
+																		if (it >= rawGameIndex) it - 1
+																		else it
+																	}
+																	.distinct()
+																	.filter { it in 0 until games.lastIndex }
+																	.sorted()
 														},
 													) {
 														Icon(
@@ -338,14 +373,16 @@ fun Home(
 														)
 													}
 												}
+
 												isGroupHeader && isCollapsibleGroup && isCategorised -> {
 													IconButton(
 														onClick = {
-															collapsedGroupHeaders = if (isGroupExpanded) {
-																collapsedGroupHeaders + gameOrNull.packageName
-															} else {
-																collapsedGroupHeaders - gameOrNull.packageName
-															}
+															collapsedGroupHeaders =
+																if (isGroupExpanded) {
+																	collapsedGroupHeaders + gameOrNull.packageName
+																} else {
+																	collapsedGroupHeaders - gameOrNull.packageName
+																}
 														}
 													) {
 														Icon(
@@ -379,17 +416,26 @@ fun Home(
 										},
 
 										onRemove = {
-											SettingsRepository.removeGame(
-												context,
-												gameOrNull.packageName
-											)
-											games = getGames(context, iconProvider)
-											spacerIndices = (spacerIndices ?: emptyList())
-												.map {
-													if (it >= rawGameIndex) it - 1
-													else it
+											scope.launch(Dispatchers.IO) {
+												SettingsRepository.removeGame(
+													context,
+													gameOrNull.packageName
+												)
+												val updatedGames = getGames(context, iconProvider)
+												val updatedIndices = (spacerIndices ?: emptyList())
+													.map {
+														if (it >= rawGameIndex) it - 1
+														else it
+													}
+													.distinct()
+													.filter { it in 0 until games.lastIndex }
+													.sorted()
+
+												withContext(Dispatchers.Main) {
+													games = updatedGames
+													spacerIndices = updatedIndices
 												}
-												.distinct().filter { it in 0 until games.lastIndex }.sorted()
+											}
 										}
 									)
 

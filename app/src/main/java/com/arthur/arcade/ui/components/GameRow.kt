@@ -6,9 +6,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -17,8 +17,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,7 +34,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -46,6 +43,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -99,14 +97,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -114,7 +115,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -154,7 +154,6 @@ fun GameRow(
 	val posThreshold = 0.5f
 	val velThreshold = 1500f
 
-	val rotation = remember { Animatable(0f) }
 	var rowWidthPx by remember { mutableFloatStateOf(1f) }
 	val offsetAnim = remember { Animatable(0f) }
 
@@ -166,7 +165,6 @@ fun GameRow(
 
 	val fraction = (offsetAnim.value / rowWidthPx).coerceIn(0f, 1f)
 	val density = LocalDensity.current.density
-	val cornerDp = (rowWidthPx / 2f / density).coerceAtMost(75f)
 
 	var renameValue by remember(game.name) { mutableStateOf(game.name) }
 	var profile by remember(game.profile) { mutableStateOf(game.profile) }
@@ -197,17 +195,6 @@ fun GameRow(
 		),
 		label = "bottomCornerRadius"
 	)
-
-	LaunchedEffect(offsetAnim.value > 0f) {
-		if (offsetAnim.value > 0f) {
-			rotation.snapTo(0f)
-			rotation.animateTo(
-				360f,
-				animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing)
-			)
-		}
-	}
-
 
 	if (checkPermissions.isNotEmpty()) {
 		CheckPermissions(context, checkPermissions) {
@@ -364,8 +351,10 @@ fun GameRow(
 						verticalArrangement = Arrangement.spacedBy(8.dp),
 						modifier = Modifier.fillMaxWidth()
 					) {
+						val blockInternetState = rememberExpressiveButtonState()
+
 						Button(
-							onClick = {
+							onClick = blockInternetState.expressiveOnClick {
 								if (firewallAvailable) {
 									profile = profile.copy(blockInternet = !profile.blockInternet)
 									game.profile = profile
@@ -404,7 +393,9 @@ fun GameRow(
 								}
 							),
 							contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-							modifier = Modifier.weight(1f)
+							interactionSource = blockInternetState.interactionSource,
+							modifier = Modifier.weight(blockInternetState.animatedWeight),
+							shape = RoundedCornerShape(blockInternetState.cornerPercent)
 						) {
 							Row(
 								verticalAlignment = Alignment.CenterVertically,
@@ -470,7 +461,7 @@ fun GameRow(
 									color = if (dndAvailable) {
 										MaterialTheme.colorScheme.onTertiaryContainer
 									} else {
-										MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) // M3 Muted Title
+										MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 									},
 									modifier = Modifier
 										.padding(start = 5.dp)
@@ -537,15 +528,20 @@ fun GameRow(
 												inactiveContentColor = MaterialTheme.colorScheme.onTertiaryContainer
 											),
 											label = {
-												Row(verticalAlignment = Alignment.CenterVertically) {
+												Row(
+													verticalAlignment = Alignment.CenterVertically,
+													horizontalArrangement = Arrangement.Center,
+													modifier = Modifier.animateContentSize(
+														animationSpec = spring(
+															dampingRatio = Spring.DampingRatioNoBouncy,
+															stiffness = Spring.StiffnessMediumLow
+														)
+													)
+												) {
 													Icon(vector, contentDescription = label)
-													AnimatedVisibility(
-														visible = isSelected,
-														enter = fadeIn(tween(200)),
-														exit = fadeOut(tween(150))
-													) {
+													if (isSelected){
 														Row(verticalAlignment = Alignment.CenterVertically) {
-															Spacer(modifier = Modifier.width(8.dp))
+															Spacer(modifier = Modifier.width(6.dp))
 															Text(
 																text = label,
 																maxLines = 1,
@@ -821,22 +817,42 @@ fun GameRow(
 			Box(
 				Modifier
 					.fillMaxHeight()
-					.fillMaxWidth(fraction.coerceAtLeast(0f))
-					.clip(RoundedCornerShape(cornerDp.coerceAtLeast(4f).dp))
+					.fillMaxWidth()
+					.graphicsLayer {
+						val currentWidth = offsetAnim.value.coerceAtLeast(0f)
+						val pillRadius = size.height / 2f
+
+						shape = GenericShape { _, _ ->
+							if (currentWidth > 0f) {
+								val r = pillRadius.coerceAtMost(currentWidth / 2f)
+								addRoundRect(
+									RoundRect(
+										rect = Rect(
+											0f,
+											0f,
+											currentWidth.coerceAtMost(size.width),
+											size.height
+										),
+										cornerRadius = CornerRadius(r, r)
+									)
+								)
+							}
+						}
+						clip = true
+					}
 					.background(MaterialTheme.colorScheme.tertiaryContainer)
 			)
 			Icon(
 				imageVector = Icons.Default.Settings,
 				contentDescription = "Settings",
 				modifier = Modifier
-					.offset {
-						IntOffset(
-							((offsetAnim.value / 2f).coerceAtLeast(35f * density) - 12f * density)
-								.toInt(),
-							0
-						)
+					.graphicsLayer {
+						val f = if (rowWidthPx > 0f)
+								(offsetAnim.value / rowWidthPx).coerceIn(0f, 1f)
+							else 0f
+						translationX = (offsetAnim.value / 2f).coerceAtLeast(35f * density) - 12f * density
+						rotationZ = f * 360f
 					}
-					.rotate(rotation.value)
 					.requiredSize(24.dp),
 				tint = MaterialTheme.colorScheme.onTertiaryContainer
 			)
@@ -845,7 +861,9 @@ fun GameRow(
 		Card(
 			modifier = Modifier
 				.fillMaxWidth()
-				.offset { IntOffset(offsetAnim.value.toInt(), 0) }
+				.graphicsLayer {
+					translationX = offsetAnim.value
+				}
 				.clickable(
 					enabled = enabled,
 					onClick = {
